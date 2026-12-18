@@ -1,0 +1,24 @@
+# Exclude all private data and local dependencies in version snapshots.
+**/.venv/
+**/venv/
+**/.env
+**/.env.*
+**/eve_config.h
+**/alert_config.json
+**/faces_db/*
+!**/faces_db/.gitkeep
+**/audio_cache/*
+!**/audio_cache/.gitkeep
+**/vision_models/*
+!**/vision_models/.gitkeep
+**/three.min.js
+**/__pycache__/
+*.py[cod]
+*.key
+*.pem
+*.log
+*.mp3
+*.wav
+*.zip
+*.tar.xz
+.DS_Store
