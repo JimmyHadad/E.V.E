@@ -1,0 +1,7 @@
+{
+  "cam_ip": "",
+  "telegram_bot_token": "",
+  "telegram_chat_id": "",
+  "auto_supreme_on_danger": false,
+  "face_recognition_enabled": false
+}

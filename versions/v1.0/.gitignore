@@ -1,0 +1,30 @@
+# Local setup and credentials
+.venv/
+venv/
+.env
+.env.*
+!*.env.example
+**/eve_config.h
+**/alert_config.json
+*.pem
+*.key
+# Private faces and generated speech
+faces_db/*
+!faces_db/.gitkeep
+eve_3d_web/audio_cache/*
+!eve_3d_web/audio_cache/.gitkeep
+# Third-party model binaries and optional local JavaScript dependency
+vision_models/*
+!vision_models/.gitkeep
+eve_3d_web/three.min.js
+# Build outputs and editor/OS files
+__pycache__/
+*.py[cod]
+*.log
+*.mp3
+*.wav
+.DS_Store
+.vscode/
+.idea/
+*.tar.xz
+*.zip

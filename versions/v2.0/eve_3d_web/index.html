@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>EVE 3D // v2.0 — 3-Node ESP-NOW + Laptop Vision + Telegram</title>
+  <script src="/static/three.min.js"></script>
+  <script>
+    if (typeof THREE === "undefined") {
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>');
+    }
+  </script>
+  <style>
+    :root { --cyan: #00f3ff; --emerald: #10b981; --crimson: #ff2a5f; --violet: #a855f7; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { overflow: hidden; height: 100vh; width: 100vw; background: #000000; color: #e0f7ff; font-family: 'Courier New', monospace; user-select: none; }
+    #canvas3d { position: fixed; inset: 0; z-index: 1; }
+    body.supreme-active #canvas3d { filter: drop-shadow(0 0 28px rgba(0, 243, 255, 0.55)); }
+
+    .dock {
+      position: fixed; top: 12px; z-index: 10; width: 274px; max-height: calc(100vh - 24px); overflow-y: auto;
+      background: rgba(3, 10, 22, 0.78); border: 1px solid rgba(0, 243, 255, 0.42); border-radius: 10px;
+      padding: 10px 12px; box-shadow: 0 0 18px rgba(0, 243, 255, 0.14); backdrop-filter: blur(6px);
+      transition: opacity 0.25s; display: flex; flex-direction: column; gap: 9px;
+    }
+    .dock::-webkit-scrollbar { width: 4px; }
+    .dock::-webkit-scrollbar-thumb { background: rgba(0, 243, 255, 0.35); border-radius: 4px; }
+    .dock-left { left: 14px; }
+    .dock-right { right: 14px; }
+    body.ui-hidden .dock { opacity: 0; pointer-events: none; }
+
+    .sec-head { font-size: 10.5px; font-weight: bold; color: var(--cyan); letter-spacing: 0.7px; border-bottom: 1px solid rgba(0, 243, 255, 0.25); padding-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+    .badge { font-size: 9px; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(0, 243, 255, 0.4); color: #7dd3fc; }
+    .badge.ok { border-color: var(--emerald); color: #6ee7b7; }
+    .badge.err { border-color: var(--crimson); color: #fda4af; }
+    .badge.sup { border-color: #fff; background: rgba(0, 243, 255, 0.3); color: #fff; box-shadow: 0 0 8px var(--cyan); }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+    .grid4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px; }
+    .cell { background: rgba(2, 12, 26, 0.82); border: 1px solid rgba(0, 243, 255, 0.2); border-radius: 6px; padding: 4px 6px; }
+    .cell .k { font-size: 8.5px; color: #7dd3fc; }
+    .cell .v { font-size: 11.5px; font-weight: bold; color: #fff; margin-top: 2px; }
+    .cell.ok { border-color: var(--emerald); }
+    .cell.warn { border-color: var(--violet); background: rgba(88, 28, 135, 0.35); }
+    .cell.danger { border-color: var(--crimson); background: rgba(120, 10, 35, 0.45); }
+
+    .cam-box {
+      position: relative; width: 100%; height: 158px; background: #020813;
+      border: 1px solid rgba(0, 243, 255, 0.5); border-radius: 6px; overflow: hidden;
+      display: flex; align-items: center; justify-content: center; margin-top: 5px; cursor: pointer;
+    }
+    .cam-box:hover { border-color: #ffffff; box-shadow: 0 0 12px rgba(0, 243, 255, 0.4); }
+    .cam-box img { width: 100%; height: 100%; object-fit: cover; display: block; filter: contrast(1.05) saturate(1.06); }
+    .cam-overlay { position: absolute; bottom: 4px; right: 6px; font-size: 9px; background: rgba(0, 0, 0, 0.72); color: #6ee7b7; padding: 2px 6px; border-radius: 3px; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .cam-hint { position: absolute; top: 4px; left: 6px; font-size: 8.5px; background: rgba(0, 0, 0, 0.65); color: #7dd3fc; padding: 2px 5px; border-radius: 3px; }
+
+    button { background: rgba(0, 45, 78, 0.65); color: var(--cyan); border: 1px solid rgba(0, 243, 255, 0.55); padding: 5px 6px; border-radius: 6px; font-family: inherit; font-size: 10px; cursor: pointer; transition: 0.15s; text-align: center; }
+    button:hover, button.active { background: var(--cyan); color: #02060d; font-weight: bold; box-shadow: 0 0 10px var(--cyan); }
+    .btn-happy { border-color: var(--emerald); color: #6ee7b7; }
+    .btn-happy:hover, .btn-happy.active { background: var(--emerald); color: #02060d; }
+    .btn-angry { border-color: var(--crimson); color: #fda4af; }
+    .btn-angry:hover, .btn-angry.active { background: var(--crimson); color: #fff; }
+    .btn-fear { border-color: var(--violet); color: #d8b4fe; }
+    .btn-fear:hover, .btn-fear.active { background: var(--violet); color: #fff; }
+    .btn-supreme { border: 1px solid #ffffff; background: linear-gradient(90deg, rgba(0, 243, 255, 0.32), rgba(255, 255, 255, 0.25)); color: #ffffff; font-weight: bold; box-shadow: 0 0 12px rgba(0, 243, 255, 0.45); }
+    .btn-supreme:hover, .btn-supreme.active { background: #ffffff; color: #001824; box-shadow: 0 0 20px #00f3ff, 0 0 32px #ffffff; }
+
+    #subBox { font-size: 10.5px; color: #e2e8f0; line-height: 1.38; background: rgba(2, 12, 26, 0.85); border: 1px solid rgba(0, 243, 255, 0.3); border-radius: 6px; padding: 7px; min-height: 48px; }
+    .evt-tag { font-size: 9.5px; color: var(--cyan); font-weight: bold; margin-bottom: 3px; }
+    .toggle-ui-btn { position: fixed; bottom: 12px; left: 14px; z-index: 20; font-size: 10px; padding: 5px 9px; opacity: 0.65; }
+    .toggle-ui-btn:hover { opacity: 1.0; }
+    #audioUnlockBanner { background: rgba(16, 185, 129, 0.2); border: 1px solid var(--emerald); color: #6ee7b7; padding: 6px; border-radius: 6px; font-size: 10.5px; text-align: center; cursor: pointer; font-weight: bold; }
+    #audioUnlockBanner:hover { background: var(--emerald); color: #02060d; }
+
+    .modal-backdrop { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.84); align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+    .modal-backdrop.open { display: flex; }
+    .modal-card { width: 390px; background: #041022; border: 1px solid var(--cyan); border-radius: 10px; padding: 14px; box-shadow: 0 0 30px rgba(0, 243, 255, 0.3); display: flex; flex-direction: column; gap: 8px; }
+    .modal-card label { font-size: 10px; color: #7dd3fc; display: block; margin-bottom: 2px; }
+    .modal-card input[type="text"], .modal-card input[type="number"] { width: 100%; background: #020813; border: 1px solid rgba(0, 243, 255, 0.4); color: #fff; padding: 6px 8px; border-radius: 5px; font-family: inherit; font-size: 11px; }
+
+    .cam-popup-card { width: min(720px, 92vw); background: #030e1e; border: 1px solid var(--cyan); border-radius: 12px; padding: 12px; box-shadow: 0 0 38px rgba(0, 243, 255, 0.38); display: flex; flex-direction: column; gap: 10px; }
+    .cam-popup-view { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 70vh; background: #01050c; border: 1px solid rgba(0, 243, 255, 0.45); border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    .cam-popup-view img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  </style>
+</head>
+<body>
+  <div id="canvas3d"></div>
+  <audio id="eveAudioPlayer" preload="auto" style="display:none;"></audio>
+
+  <button class="toggle-ui-btn" onclick="document.body.classList.toggle('ui-hidden')">👁️ HIDE / SHOW UI [H]</button>
+
+  <aside class="dock dock-left">
+    <div>
+      <div class="sec-head"><span>NODE 1 // CLIMATE & SOIL</span><span class="badge" id="bN1">WAIT #0</span></div>
+      <div class="grid2" style="margin-top:5px;">
+        <div class="cell" id="cTemp"><div class="k">TEMP</div><div class="v" id="vTemp">20.0 °C</div></div>
+        <div class="cell" id="cHum"><div class="k">HUMIDITY</div><div class="v" id="vHum">50 %</div></div>
+        <div class="cell" id="cSoil"><div class="k">SOIL</div><div class="v" id="vSoil">70 %</div></div>
+        <div class="cell" id="cFan"><div class="k">FAN RELAY</div><div class="v" id="vFan">OFF</div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-head"><span>NODE 3 // SAFETY HUB</span><span class="badge" id="bN3Imu">IMU: SCAN</span></div>
+      <div class="grid3" style="margin-top:5px;">
+        <div class="cell" id="cGas"><div class="k">GAS MQ-2</div><div class="v" id="vGas">0</div></div>
+        <div class="cell" id="cFlame"><div class="k">FLAME</div><div class="v" id="vFlame">SAFE</div></div>
+        <div class="cell" id="cTamper"><div class="k">TAMPER</div><div class="v" id="vTamper">OK</div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-head"><span>NODE 2 // SMART ACCESS</span><span class="badge" id="bN2">WAIT #0</span></div>
+      <div class="grid2" style="margin-top:5px;">
+        <div class="cell" id="cRfid"><div class="k">RFID / TAG</div><div class="v" id="vRfid" style="font-size:10px;">NONE</div></div>
+        <div class="cell" id="cGate"><div class="k">SERVO GATE</div><div class="v" id="vGate">LOCKED</div></div>
+        <div class="cell" id="cDist"><div class="k">SONAR</div><div class="v" id="vDist">120 cm</div></div>
+        <div class="cell" id="cBeam"><div class="k">IR BEAM</div><div class="v" id="vBeam">SECURE</div></div>
+        <div class="cell" id="cTouch"><div class="k">TOUCH PAD</div><div class="v" id="vTouch">IDLE</div></div>
+        <div class="cell" id="cIr"><div class="k">REMOTE</div><div class="v" id="vIr" style="font-size:10px;">0x0</div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-head"><span>LAPTOP VISION // FACE ID</span><span class="badge ok" id="bFaceDb">DB: 0</span></div>
+      <div class="cam-box" onclick="openCamPopup()" title="Click to open large Live Camera Popup">
+        <img id="camFeedImg" alt="Laptop Camera Live Feed" src="" />
+        <div class="cam-hint">🔍 CLICK TO POPUP</div>
+        <div class="cam-overlay" id="camOverlayTxt">LAPTOP CAM #0</div>
+      </div>
+      <div style="font-size:10px;color:#6ee7b7;margin-top:4px;text-align:center;" id="faceStatusTxt">FACE ID: SCANNING...</div>
+      <div class="grid4" style="margin-top:5px;">
+        <button onclick="openCamPopup()">🔍 POPUP</button>
+        <button class="btn-happy" onclick="enrollFromCam()">📸 ENROLL</button>
+        <button onclick="reloadFacesDb()">🔄 RELOAD</button>
+        <button onclick="toggleCamMirror()">🪞 FLIP</button>
+      </div>
+    </div>
+  </aside>
+
+  <aside class="dock dock-right">
+    <div id="audioUnlockBanner" onclick="unlockAudio()">🔊 CLICK HERE ONCE TO ENABLE LIVE VOICE</div>
+
+    <div>
+      <div class="sec-head"><span>MASTER NODE 3 USB</span><span class="badge" id="bUsb">SCANNING</span></div>
+      <div style="font-size:10px;color:#7dd3fc;margin-top:4px;" id="exprStatus">EMOTION: NEUTRAL (CYAN)</div>
+    </div>
+
+    <div>
+      <div class="sec-head"><span>EMOTION & AVATAR STATE</span></div>
+      <div class="grid2" style="margin-top:5px;">
+        <button id="btn_neutral" class="active" onclick="manualSetExpression('neutral')">😌 NEUTRAL</button>
+        <button id="btn_happy" class="btn-happy" onclick="manualSetExpression('happy')">😊 HAPPY</button>
+        <button id="btn_angry" class="btn-angry" onclick="manualSetExpression('angry')">😡 ANGRY</button>
+        <button id="btn_fear" class="btn-fear" onclick="manualSetExpression('fear')">😨 FEAR</button>
+      </div>
+      <button id="btn_supreme" class="btn-supreme" style="width:100%;margin-top:5px;" onclick="manualSetExpression('supreme')">
+        ⚡ EVE SUPREME (GLOWING EYES)
+      </button>
+    </div>
+
+    <div>
+      <div class="sec-head"><span>EVE SUPREME // TELEGRAM</span><span class="badge sup" id="bSupCount">ALERTS #0</span></div>
+      <div style="display:flex;flex-direction:column;gap:5px;margin-top:5px;">
+        <button class="btn-supreme" onclick="triggerSupremeAlert()">📩 SEND TG MESSAGE + PHOTO</button>
+        <button onclick="openConfigModal()">⚙️ CONFIGURE TELEGRAM & CAM</button>
+      </div>
+      <div style="font-size:9px;color:#a5f3fc;margin-top:4px;" id="alertStatusTxt">STATUS: READY</div>
+    </div>
+
+    <div>
+      <div class="sec-head"><span>QUICK VOICE TESTS</span></div>
+      <div style="display:flex;flex-direction:column;gap:4px;margin-top:5px;">
+        <button onclick="requestBriefing()">🔊 SPEAK LIVE SYSTEM REPORT</button>
+        <div class="grid3">
+          <button class="btn-happy" onclick="triggerPreset('creator_card', 'happy')">😊 HAPPY</button>
+          <button class="btn-angry" onclick="triggerPreset('deny', 'angry')">😡 ANGRY</button>
+          <button class="btn-fear" onclick="triggerPreset('fire', 'fear')">😨 FEAR</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-head"><span>EVE SPEECH LOG</span><span class="badge" id="bSpeechState">IDLE</span></div>
+      <div id="subBox" style="margin-top:5px;">
+        <div class="evt-tag" id="evtLabel">SYSTEM INITIALIZED</div>
+        <div id="subText">"Click Enable Live Voice above to activate studio audio."</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Live Laptop Camera Popup Window -->
+  <div id="camPopupModal" class="modal-backdrop" onclick="if(event.target===this) closeCamPopup()">
+    <div class="cam-popup-card">
+      <div class="sec-head">
+        <span>👁️ EVE LIVE LAPTOP VISION // FACE ID POPUP</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <span class="badge ok" id="popupFaceStatus">SCANNING...</span>
+          <button onclick="closeCamPopup()" style="padding:2px 8px;">✕ CLOSE</button>
+        </div>
+      </div>
+      <div class="cam-popup-view">
+        <img id="camPopupImg" alt="Live Vision Popup" src="" />
+      </div>
+      <div class="grid4">
+        <button class="btn-happy" onclick="enrollFromCam()">📸 ENROLL FACE</button>
+        <button onclick="toggleCamMirror()">🪞 MIRROR FLIP</button>
+        <button onclick="reloadFacesDb()">🔄 RELOAD DB</button>
+        <button onclick="closeCamPopup()">✕ CLOSE [ESC]</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Telegram & Local Camera Settings Modal -->
+  <div id="cfgModal" class="modal-backdrop" onclick="if(event.target===this) closeConfigModal()">
+    <div class="modal-card">
+      <div class="sec-head"><span>⚡ TELEGRAM & LAPTOP VISION SETTINGS</span><button onclick="closeConfigModal()" style="padding:2px 6px;">✕</button></div>
+      <div><label>Telegram Bot Token (from @BotFather):</label><input type="password" id="inTgToken" placeholder="Enter bot token" /></div>
+      <div><label>Telegram Chat ID (from @userinfobot):</label><input type="text" id="inTgChat" placeholder="Enter chat ID" /></div>
+      <div><label>Laptop Camera Index (0 = Built-in Webcam, 1 = External USB):</label><input type="number" id="inCamIdx" min="0" max="5" value="0" /></div>
+      <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+        <input type="checkbox" id="inCamMirror" checked />
+        <span style="font-size:10px;color:#e0f7ff;">Mirror Laptop Camera Feed Horizontally</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+        <input type="checkbox" id="inFaceEn" />
+        <span style="font-size:10px;color:#e0f7ff;">Enable Face Recognition (~/EVE_Project_v2.0/faces_db)</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+        <input type="checkbox" id="inAutoSup" />
+        <span style="font-size:10px;color:#e0f7ff;">Auto-engage EVE SUPREME on Danger / Unknown Face</span>
+      </div>
+      <div class="grid2" style="margin-top:6px;">
+        <button class="btn-happy" onclick="saveConfigModal()">💾 SAVE SETTINGS</button>
+        <button onclick="closeConfigModal()">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let scene, camera, renderer, eveMesh, shaderMat;
+    let currentExpr = "neutral", activeSpeechExpr = "neutral";
+    let wHappy = 0, wAngry = 0, wFear = 0, wSupreme = 0;
+    let targetHappy = 0, targetAngry = 0, targetFear = 0, targetSupreme = 0;
+    let audioEl = null, postSpeechTimer = null, mouthEnv = 0, lastPlayedSpeechId = -1, isTabReplaced = false;
+    let camLabel = "LAPTOP CAM #0", gasThreshold = 2100;
+
+    const tabChannel = ("BroadcastChannel" in window) ? new BroadcastChannel("eve_single_tab_lock") : null;
+    if (tabChannel) {
+      tabChannel.postMessage("NEW_TAB_OPENED");
+      tabChannel.onmessage = (e) => {
+        if (e.data === "NEW_TAB_OPENED") {
+          isTabReplaced = true;
+          if (audioEl) { audioEl.pause(); audioEl.muted = true; }
+          document.title = "[INACTIVE TAB] EVE 3D";
+        }
+      };
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeCamPopup();
+        closeConfigModal();
+        return;
+      }
+      if ((e.key === "h" || e.key === "H") && document.activeElement.tagName !== "INPUT") {
+        document.body.classList.toggle("ui-hidden");
+      }
+    });
+
+    const vertexShaderSource = `
+      varying vec2 vUv;
+      float g2(vec2 p, vec2 mu, vec2 s) { vec2 d = (p - mu) / s; return exp(-0.5 * dot(d, d)); }
+      void main() {
+        vUv = uv; vec2 p = vec2(uv.x, 1.0 - uv.y);
+        float zDepth = 0.24 * g2(p, vec2(0.50, 0.52), vec2(0.24, 0.25))
+                     + 0.10 * g2(p, vec2(0.50, 0.54), vec2(0.045, 0.09))
+                     + 0.12 * g2(p, vec2(0.50, 0.605), vec2(0.055, 0.045))
+                     + 0.06 * g2(p, vec2(0.50, 0.680), vec2(0.11, 0.04))
+                     + 0.05 * g2(p, vec2(0.50, 0.765), vec2(0.10, 0.05));
+        vec3 pos = position; pos.z += zDepth;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `;
+
+    const fragmentShaderSource = `
+      varying vec2 vUv;
+      uniform sampler2D uTexNeutral, uTexHappy, uTexAngry, uTexFear, uTexSupreme, uTexSpeakMid, uTexSpeakOpen, uTexBlink;
+      uniform float uHappy, uAngry, uFear, uSupreme, uMouth, uBlink, uTime;
+      float g2(vec2 p, vec2 mu, vec2 s) { vec2 d = (p - mu) / s; return exp(-0.5 * dot(d, d)); }
+      vec4 tintForEmotion(vec4 c, float h, float a, float f, float sup) {
+        float lum = max(c.b, max(c.g, c.r));
+        vec4 emerald = vec4(c.r * 0.40 + lum * 0.12, lum * 1.02, c.b * 0.68, c.a);
+        vec4 crimson = vec4(lum * 1.08, c.r * 0.35 + c.g * 0.12, c.r * 0.40 + c.b * 0.18, c.a);
+        vec4 violet  = vec4(lum * 0.76, c.r * 0.28 + c.g * 0.22, lum * 1.08, c.a);
+        vec4 supreme = vec4(min(1.0, c.r * 1.15 + lum * 0.22), min(1.0, c.g * 1.18 + lum * 0.25), min(1.0, lum * 1.25), c.a);
+        vec4 res = c;
+        res = mix(res, emerald, clamp(h, 0.0, 1.0));
+        res = mix(res, crimson, clamp(a, 0.0, 1.0));
+        res = mix(res, violet,  clamp(f, 0.0, 1.0));
+        res = mix(res, supreme, clamp(sup, 0.0, 1.0));
+        return res;
+      }
+      void main() {
+        vec2 p = vec2(vUv.x, 1.0 - vUv.y);
+        float chinMask = g2(p, vec2(0.50, 0.73), vec2(0.16, 0.09));
+        vec2 uvJaw = vUv + vec2(0.0, uMouth * 0.0085 * chinMask);
+        vec4 cNeutral = texture2D(uTexNeutral, uvJaw), cHappyRaw = texture2D(uTexHappy, uvJaw),
+             cAngry = texture2D(uTexAngry, uvJaw), cFearRaw = texture2D(uTexFear, uvJaw),
+             cSupreme = texture2D(uTexSupreme, uvJaw), cSpeakMid = texture2D(uTexSpeakMid, uvJaw),
+             cSpeakOpen = texture2D(uTexSpeakOpen, uvJaw), cBlink = texture2D(uTexBlink, vUv);
+        vec4 cHappy = (cHappyRaw.b > cHappyRaw.g * 1.05) ? tintForEmotion(cHappyRaw, 1.0, 0.0, 0.0, 0.0) : cHappyRaw;
+        vec4 cFear  = (cFearRaw.g > cFearRaw.r * 1.35)   ? tintForEmotion(cFearRaw,  0.0, 0.0, 1.0, 0.0) : cFearRaw;
+        vec4 baseCol = mix(mix(mix(cNeutral, cHappy, clamp(uHappy,0.0,1.0)), cAngry, clamp(uAngry,0.0,1.0)), cFear, clamp(uFear,0.0,1.0));
+        float pulse = 0.88 + 0.12 * sin(uTime * 8.0);
+        baseCol = mix(baseCol, cSupreme * vec4(pulse, pulse, 1.05, 1.0), clamp(uSupreme, 0.0, 1.0));
+        float eyeMask = clamp((g2(p, vec2(0.33, 0.472), vec2(0.11, 0.048)) + g2(p, vec2(0.67, 0.472), vec2(0.11, 0.048))) * 1.2, 0.0, 1.0);
+        baseCol = mix(baseCol, tintForEmotion(cBlink, uHappy, uAngry, uFear, uSupreme), clamp(uBlink * (1.0 - clamp(uSupreme, 0.0, 1.0)) * eyeMask, 0.0, 1.0));
+        vec4 midVis = tintForEmotion(cSpeakMid, uHappy, uAngry, uFear, uSupreme), openVis = tintForEmotion(cSpeakOpen, uHappy, uAngry, uFear, uSupreme);
+        float mouthMask = smoothstep(0.12, 0.65, g2(p, vec2(0.503, 0.682), vec2(0.145, 0.062)));
+        vec4 visemeCol = (uMouth < 0.48) ? mix(baseCol, midVis, smoothstep(0.08, 0.42, uMouth)) : mix(midVis, openVis, smoothstep(0.48, 0.80, uMouth));
+        gl_FragColor = mix(baseCol, visemeCol, mouthMask);
+      }
+    `;
+
+    function initThree() {
+      audioEl = document.getElementById("eveAudioPlayer");
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 0.0, 4.65);
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      document.getElementById("canvas3d").appendChild(renderer.domElement);
+      const loader = new THREE.TextureLoader();
+      const loadTex = (name) => { const t = loader.load("/static/faces/" + name + "?v=20"); t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; return t; };
+      shaderMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTexNeutral: { value: loadTex("eve_neutral.jpg") }, uTexHappy: { value: loadTex("eve_happy.jpg") },
+          uTexAngry: { value: loadTex("eve_angry.jpg") }, uTexFear: { value: loadTex("eve_fear.jpg") },
+          uTexSupreme: { value: loadTex("eve_supreme.jpg") }, uTexSpeakMid: { value: loadTex("eve_speak_mid.jpg") },
+          uTexSpeakOpen: { value: loadTex("eve_speak_open.jpg") }, uTexBlink: { value: loadTex("eve_blink.jpg") },
+          uHappy: { value: 0 }, uAngry: { value: 0 }, uFear: { value: 0 }, uSupreme: { value: 0 },
+          uMouth: { value: 0 }, uBlink: { value: 0 }, uTime: { value: 0 }
+        },
+        vertexShader: vertexShaderSource, fragmentShader: fragmentShaderSource
+      });
+      eveMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 2.65, 90, 140), shaderMat);
+      scene.add(eveMesh);
+      window.addEventListener("resize", () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+      animate();
+    }
+
+    function setExpression(expr) {
+      currentExpr = expr;
+      targetHappy = (expr === "happy") ? 1 : 0; targetAngry = (expr === "angry") ? 1 : 0;
+      targetFear = (expr === "fear") ? 1 : 0; targetSupreme = (expr === "supreme") ? 1 : 0;
+      document.body.classList.toggle("supreme-active", expr === "supreme");
+      ["neutral", "happy", "angry", "fear", "supreme"].forEach(k => {
+        const btn = document.getElementById("btn_" + k);
+        if (btn) {
+          const base = k === "happy" ? "btn-happy" : (k === "angry" ? "btn-angry" : (k === "fear" ? "btn-fear" : (k === "supreme" ? "btn-supreme" : "")));
+          btn.className = (k === expr) ? (base + " active").trim() : base;
+        }
+      });
+      const titles = { neutral: "EMOTION: NEUTRAL (CYAN)", happy: "EMOTION: HAPPY (EMERALD)", angry: "EMOTION: ANGRY (CRIMSON RED)", fear: "EMOTION: FEAR (VIOLET)", supreme: "⚡ STATE: EVE SUPREME ENGAGED ⚡" };
+      document.getElementById("exprStatus").innerText = titles[expr] || titles.neutral;
+    }
+
+    function manualSetExpression(expr) { if (postSpeechTimer) { clearTimeout(postSpeechTimer); postSpeechTimer = null; } activeSpeechExpr = expr; setExpression(expr); }
+    function isAudioCurrentlyPlaying() { return Boolean(audioEl && !audioEl.paused && !audioEl.ended && audioEl.currentTime > 0); }
+    function computeNaturalSpeechMouth() {
+      if (!isAudioCurrentlyPlaying()) return 0;
+      const ct = audioEl.currentTime, dur = audioEl.duration || 10;
+      if (dur - ct < 0.12) return 0;
+      if (Math.sin(ct * 5.8) + 0.35 * Math.cos(ct * 2.7) < -0.45) return 0;
+      return Math.min(1, Math.max(0, 0.52 + 0.48 * Math.sin(ct * 19.5) * Math.cos(ct * 8.3)));
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = performance.now() * 0.001;
+      if (isAudioCurrentlyPlaying() && currentExpr !== activeSpeechExpr) setExpression(activeSpeechExpr);
+      wHappy += (targetHappy - wHappy) * 0.14; wAngry += (targetAngry - wAngry) * 0.14;
+      wFear += (targetFear - wFear) * 0.14; wSupreme += (targetSupreme - wSupreme) * 0.14;
+      const targetMouth = computeNaturalSpeechMouth();
+      mouthEnv += (targetMouth - mouthEnv) * (targetMouth > mouthEnv ? 0.55 : 0.42);
+      const bp = t % 4.2, blinkVal = (bp > 3.96 && bp < 4.16) ? Math.sin(((bp - 3.96) / 0.20) * Math.PI) : 0;
+      if (shaderMat) {
+        shaderMat.uniforms.uHappy.value = wHappy; shaderMat.uniforms.uAngry.value = wAngry;
+        shaderMat.uniforms.uFear.value = wFear; shaderMat.uniforms.uSupreme.value = wSupreme;
+        shaderMat.uniforms.uMouth.value = mouthEnv; shaderMat.uniforms.uBlink.value = blinkVal; shaderMat.uniforms.uTime.value = t;
+      }
+      if (eveMesh) { eveMesh.rotation.set(0, 0, 0); eveMesh.position.y = Math.sin(t * 1.3) * 0.018; }
+      renderer.render(scene, camera);
+    }
+
+    function playNeuralSpeech(speechId, text, audioUrl, expr, eventLabel) {
+      if (isTabReplaced || (speechId && speechId === lastPlayedSpeechId)) return;
+      if (speechId) lastPlayedSpeechId = speechId;
+      if (postSpeechTimer) { clearTimeout(postSpeechTimer); postSpeechTimer = null; }
+      if (audioEl) { audioEl.onended = null; audioEl.pause(); audioEl.currentTime = 0; audioEl.muted = false; }
+      activeSpeechExpr = expr || "neutral"; setExpression(activeSpeechExpr);
+      if (eventLabel) document.getElementById("evtLabel").innerText = eventLabel;
+      document.getElementById("subText").innerText = '"' + text + '"';
+      if (!audioUrl || !audioEl) return;
+      document.getElementById("bSpeechState").innerText = "SPEAKING..."; document.getElementById("bSpeechState").className = "badge ok";
+      audioEl.src = audioUrl;
+      audioEl.onended = () => {
+        document.getElementById("bSpeechState").innerText = "IDLE"; document.getElementById("bSpeechState").className = "badge";
+        postSpeechTimer = setTimeout(() => { if (!isAudioCurrentlyPlaying()) { activeSpeechExpr = "neutral"; setExpression("neutral"); } }, 900);
+      };
+      audioEl.play().catch(() => {});
+    }
+
+    function unlockAudio() { const b = document.getElementById("audioUnlockBanner"); if (b) b.style.display = "none"; triggerPreset("online", "neutral"); }
+    function triggerPreset(key, expr) { const b = document.getElementById("audioUnlockBanner"); if (b) b.style.display = "none"; fetch("/api/preset?key=" + encodeURIComponent(key) + "&expr=" + encodeURIComponent(expr)).catch(() => {}); }
+    function requestBriefing() { const b = document.getElementById("audioUnlockBanner"); if (b) b.style.display = "none"; fetch("/api/briefing").catch(() => {}); }
+    function triggerSupremeAlert() { const b = document.getElementById("audioUnlockBanner"); if (b) b.style.display = "none"; fetch("/api/supreme_alert?reason=" + encodeURIComponent("CREATOR STATUS ALERT")).catch(() => {}); }
+
+    // ---------------- Local Laptop Camera Feed & Popup Modal ----------------
+    function openCamPopup() { document.getElementById("camPopupModal").classList.add("open"); }
+    function closeCamPopup() { document.getElementById("camPopupModal").classList.remove("open"); }
+    function toggleCamMirror() { fetch("/api/cam/mirror", { method: "POST" }).catch(() => {}); }
+
+    function startLaptopCameraLoop() {
+      const dockImg = document.getElementById("camFeedImg");
+      const popupImg = document.getElementById("camPopupImg");
+      const overlay = document.getElementById("camOverlayTxt");
+      let busy = false;
+      setInterval(() => {
+        const popupOpen = document.getElementById("camPopupModal").classList.contains("open");
+        if (busy || (!popupOpen && document.body.classList.contains("ui-hidden"))) return;
+        busy = true;
+        const n = new Image();
+        n.onload = () => {
+          dockImg.src = n.src;
+          if (popupOpen) popupImg.src = n.src;
+          overlay.innerText = camLabel + " // LIVE";
+          busy = false;
+        };
+        n.onerror = () => {
+          overlay.innerText = "CAM STANDBY (CHECK WEBCAM)";
+          busy = false;
+        };
+        n.src = "/api/cam/snapshot?cb=" + Date.now();
+      }, 110);
+    }
+
+    function enrollFromCam() {
+      const name = prompt("Enter a consenting participant label:", "Participant");
+      if (!name) return;
+      fetch("/api/vision/enroll_cam?name=" + encodeURIComponent(name))
+        .then(r => r.json())
+        .then(d => { alert(d.ok ? ("Enrolled " + name + "! Total people in DB: " + d.enrolled_count) : ("Error: " + d.error)); });
+    }
+    function reloadFacesDb() {
+      fetch("/api/vision/reload").then(r => r.json()).then(d => {
+        document.getElementById("bFaceDb").innerText = "DB: " + (d.enrolled_count || 0);
+      });
+    }
+
+    function openConfigModal() {
+      fetch("/api/config").then(r => r.json()).then(cfg => {
+        document.getElementById("inTgToken").value = cfg.telegram_bot_token || "";
+        document.getElementById("inTgChat").value = cfg.telegram_chat_id || "";
+        document.getElementById("inCamIdx").value = (cfg.cam_index !== undefined) ? cfg.cam_index : 0;
+        document.getElementById("inCamMirror").checked = Boolean(cfg.cam_mirror !== false);
+        document.getElementById("inFaceEn").checked = Boolean(cfg.face_recognition_enabled);
+        document.getElementById("inAutoSup").checked = Boolean(cfg.auto_supreme_on_danger);
+        document.getElementById("cfgModal").classList.add("open");
+      }).catch(() => document.getElementById("cfgModal").classList.add("open"));
+    }
+    function closeConfigModal() { document.getElementById("cfgModal").classList.remove("open"); }
+    function saveConfigModal() {
+      const payload = {
+        telegram_bot_token: document.getElementById("inTgToken").value.trim(),
+        telegram_chat_id: document.getElementById("inTgChat").value.trim(),
+        cam_index: parseInt(document.getElementById("inCamIdx").value, 10) || 0,
+        cam_mirror: document.getElementById("inCamMirror").checked,
+        face_recognition_enabled: document.getElementById("inFaceEn").checked,
+        auto_supreme_on_danger: document.getElementById("inAutoSup").checked
+      };
+      fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+        .then(() => closeConfigModal());
+    }
+
+    function updateTelemetry(st) {
+      if (!st) return;
+      if (st.cam_label) camLabel = st.cam_label;
+      if (st.gas_threshold) gasThreshold = st.gas_threshold;
+
+      document.getElementById("bSupCount").innerText = "ALERTS #" + (st.supreme_count || 0);
+      if (st.last_alert_status) document.getElementById("alertStatusTxt").innerText = "STATUS: " + st.last_alert_status;
+      if (st.face_status) {
+        document.getElementById("faceStatusTxt").innerText = "FACE ID: " + st.face_status;
+        document.getElementById("popupFaceStatus").innerText = st.face_status;
+      }
+      if (st.enrolled_count !== undefined) document.getElementById("bFaceDb").innerText = "DB: " + st.enrolled_count;
+      if (st.node3_imu) document.getElementById("bN3Imu").innerText = "IMU: " + st.node3_imu;
+
+      const bUsb = document.getElementById("bUsb");
+      bUsb.innerText = st.serial_connected ? st.serial_port : "WAIT USB";
+      bUsb.className = "badge " + (st.serial_connected ? "ok" : "err");
+
+      const n1 = st.node1 || {}, n2 = st.node2 || {};
+      document.getElementById("bN1").innerText = (n1.online ? "ONLINE #" : "WAIT #") + (n1.rx_count || 0);
+      document.getElementById("bN1").className = "badge " + (n1.online ? "ok" : "");
+      document.getElementById("vTemp").innerText = (n1.temp !== undefined ? n1.temp.toFixed(1) : "20.0") + " °C";
+      document.getElementById("vHum").innerText  = (n1.hum !== undefined ? Math.round(n1.hum) : "50") + " %";
+      document.getElementById("vSoil").innerText = (n1.soil !== undefined ? n1.soil : 70) + " %";
+      document.getElementById("vFan").innerText  = n1.fan ? "ON" : "OFF";
+      document.getElementById("cFan").className  = "cell " + (n1.fan ? "ok" : "");
+      document.getElementById("cSoil").className = "cell " + (n1.soil <= 20 ? "warn" : "");
+
+      // Node 3 local safety sensors (merged in telemetry)
+      document.getElementById("vGas").innerText    = n1.gas !== undefined ? n1.gas : 0;
+      document.getElementById("vFlame").innerText  = n1.flame ? "FIRE!" : "SAFE";
+      document.getElementById("vTamper").innerText = n1.tamper ? "SHAKE!" : "OK";
+      document.getElementById("cFlame").className  = "cell " + (n1.flame ? "danger" : "");
+      document.getElementById("cGas").className    = "cell " + (n1.gas >= gasThreshold ? "danger" : "");
+      document.getElementById("cTamper").className = "cell " + (n1.tamper ? "warn" : "");
+
+      // Node 2 access & security
+      document.getElementById("bN2").innerText = (n2.online ? "ONLINE #" : "WAIT #") + (n2.rx_count || 0);
+      document.getElementById("bN2").className = "badge " + (n2.online ? "ok" : "");
+      document.getElementById("vRfid").innerText  = n2.rfid || "NONE";
+      document.getElementById("vGate").innerText  = n2.access ? "OPEN (90°)" : "LOCKED";
+      document.getElementById("vDist").innerText  = (n2.dist_cm !== undefined ? Math.round(n2.dist_cm) : 120) + " cm";
+      document.getElementById("vBeam").innerText  = n2.door_open ? "CROSSED" : "SECURE";
+      document.getElementById("vTouch").innerText = n2.touch ? "ACTIVE" : "IDLE";
+      document.getElementById("vIr").innerText    = "0x" + (n2.ir_code || 0).toString(16).toUpperCase();
+      const isDeny = (n2.rfid || "").startsWith("DENY:") || n2.rfid === "IR-BREACH" || n2.rfid === "LOCKDOWN";
+      document.getElementById("cRfid").className = "cell " + (isDeny ? "danger" : (n2.access ? "ok" : ""));
+      document.getElementById("cGate").className = "cell " + (n2.access ? "ok" : "");
+    }
+
+    function connectWs() {
+      if (isTabReplaced) return;
+      const ws = new WebSocket((location.protocol === "https:" ? "wss:" : "ws:") + "//" + location.host + "/ws");
+      ws.onmessage = (evt) => {
+        try {
+          const d = JSON.parse(evt.data);
+          if (d.type === "replaced") { isTabReplaced = true; if (audioEl) { audioEl.pause(); audioEl.muted = true; } ws.close(); }
+          else if (d.type === "telemetry") updateTelemetry(d.state);
+          else if (d.type === "speech") playNeuralSpeech(d.speech_id, d.text, d.audio_url, d.expr, d.event_label);
+        } catch (e) {}
+      };
+      ws.onclose = () => { if (!isTabReplaced) setTimeout(connectWs, 2000); };
+    }
+
+    window.addEventListener("DOMContentLoaded", () => { initThree(); connectWs(); startLaptopCameraLoop(); });
+  </script>
+</body>
+</html>

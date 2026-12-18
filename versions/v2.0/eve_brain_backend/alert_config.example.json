@@ -1,0 +1,8 @@
+{
+  "cam_index": 0,
+  "cam_mirror": true,
+  "telegram_bot_token": "",
+  "telegram_chat_id": "",
+  "auto_supreme_on_danger": false,
+  "face_recognition_enabled": false
+}
